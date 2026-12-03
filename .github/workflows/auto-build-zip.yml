@@ -39,7 +39,7 @@ jobs:
       - name: Configurar Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.10.2"
+          gradle-version: "8.11.1"
 
       - name: Buscar ZIP subido
         id: zip
@@ -160,19 +160,19 @@ jobs:
           echo "name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
-      - name: Compilar APK release firmado
+      - name: Compilar APK y AAB release firmados
         shell: bash
         run: |
           PROJECT="${{ steps.project.outputs.dir }}"
           cd "$PROJECT"
 
           if [ -f "./gradlew" ]; then
-            ./gradlew clean assembleRelease --no-daemon --stacktrace
+            ./gradlew clean assembleRelease bundleRelease --no-daemon --stacktrace
           else
-            gradle clean assembleRelease --no-daemon --stacktrace
+            gradle clean assembleRelease bundleRelease --no-daemon --stacktrace
           fi
 
-      - name: Preparar APK
+      - name: Preparar APK y AAB
         shell: bash
         run: |
           PROJECT="${{ steps.project.outputs.dir }}"
@@ -182,17 +182,28 @@ jobs:
             -path "*/build/outputs/apk/release/*.apk" \
             | head -n 1)
 
+          AAB=$(find "$PROJECT" \
+            -type f \
+            -path "*/build/outputs/bundle/release/*.aab" \
+            | head -n 1)
+
           if [ -z "$APK" ]; then
             echo "ERROR: No se encontro el APK release."
+            exit 1
+          fi
+
+          if [ -z "$AAB" ]; then
+            echo "ERROR: No se encontro el AAB release."
             exit 1
           fi
 
           mkdir -p salida
 
           cp "$APK" salida/tesoreria.apk
+          cp "$AAB" salida/tesoreria.aab
           sha256sum salida/tesoreria.apk > salida/tesoreria.apk.sha256
 
-          echo "APK listo:"
+          echo "APK y AAB listos:"
           ls -lh salida/
 
       - name: Guardar Artifact
@@ -201,6 +212,7 @@ jobs:
           name: Tesoreria-${{ steps.version.outputs.name }}
           path: |
             salida/tesoreria.apk
+            salida/tesoreria.aab
             salida/tesoreria.apk.sha256
           if-no-files-found: error
 
@@ -291,4 +303,5 @@ jobs:
           echo "versionCode: ${{ steps.version.outputs.code }}"
           echo "Tag: $TAG"
           echo "APK: tesoreria.apk"
+          echo "AAB: tesoreria.aab"
           echo "========================================"
